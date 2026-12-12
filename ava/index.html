@@ -68,10 +68,11 @@ html,body{height:100%;background:var(--bg);color:var(--txt);font-family:Geist,sy
 </aside>
 
 <div class="legenda" id="legenda"></div>
+<pre id="diag" style="display:none;position:fixed;left:12px;bottom:12px;width:420px;max-height:46vh;overflow:auto;background:#000c;border:1px solid #333;border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,monospace;color:#9fe1cb;z-index:9;white-space:pre-wrap"></pre>
 <div class="base"><button class="btn" id="falar">Falar com a Ava</button><span class="dica">ou aperte espaço</span></div>
 
 <script type="module">
-import { GoogleGenAI, Modality, Type } from 'https://esm.sh/@google/genai@1';
+import { GoogleGenAI, Modality, Type, Behavior } from 'https://esm.sh/@google/genai@3';
 
 // URL do Apps Script "Ava Voz" (publicado como app da Web)
 const API = 'https://script.google.com/macros/s/AKfycbzoi5u3bbCoaxVsVuF1_VQ3tyqkj38zHIbq1rAIcOqV5ldB2J84ipmA9z7Fwv0aT0wZ/exec';
@@ -82,6 +83,7 @@ let PIN = '';
 try { PIN = sessionStorage.getItem('avaPin') || ''; } catch (e) {}
 let DADOS = null, focoNome = null;
 const DEBUG = location.search.includes('debug');
+const diag = (...a) => { console.log('[Ava]', ...a); if (!DEBUG) return; const el = $('diag'); el.style.display = 'block'; el.textContent += new Date().toLocaleTimeString('pt-BR') + ' ' + a.join(' ') + '\n'; el.scrollTop = 1e9; };
 
 async function api(acao, extra = {}) {
   const q = new URLSearchParams({ acao, pin: PIN, ...extra });
@@ -205,22 +207,22 @@ function tocar(b64data) {
 function calar() { fontes.forEach(s => { try { s.stop(); } catch (e) {} }); fontes = []; proxHora = 0; }
 
 // ---------- Gemini Live ----------
-let sessao = null, legendaTxt = '';
+let sessao = null, legendaTxt = '', recebidos = 0, tocados = 0;
 function estado(s) { $('estado').dataset.s = s; $('estadoTxt').textContent = { parada: 'pronta', conectando: 'conectando…', ouvindo: 'ouvindo', falando: 'falando' }[s] || s; }
 
 const ferramentas = [{ functionDeclarations: [
-  { name: 'resumo_obras', description: 'Números atualizados de todas as obras: contrato, recebido, gasto, mão de obra, materiais, saldo, material a cobrar.' },
-  { name: 'detalhes_obra', description: 'Detalhes de uma obra (últimos gastos e recebimentos) e põe a obra em foco na tela.', parameters: { type: Type.OBJECT, properties: { obra: { type: Type.STRING, description: 'Nome ou parte do nome da obra' } }, required: ['obra'] } },
-  { name: 'compras_pendentes', description: 'Lista de compras ainda não compradas.' },
-  { name: 'agenda', description: 'Compromissos e lembretes dos próximos dias.', parameters: { type: Type.OBJECT, properties: { dias: { type: Type.NUMBER } } } },
-  { name: 'material_a_cobrar', description: 'Quanto falta cobrar dos clientes de material fora do contrato, por obra.' }
+  { name: 'resumo_obras', behavior: Behavior.BLOCKING, description: 'Números atualizados de todas as obras: contrato, recebido, gasto, mão de obra, materiais, saldo, material a cobrar.' },
+  { name: 'detalhes_obra', behavior: Behavior.BLOCKING, description: 'Detalhes de uma obra (últimos gastos e recebimentos) e põe a obra em foco na tela.', parameters: { type: Type.OBJECT, properties: { obra: { type: Type.STRING, description: 'Nome ou parte do nome da obra' } }, required: ['obra'] } },
+  { name: 'compras_pendentes', behavior: Behavior.BLOCKING, description: 'Lista de compras ainda não compradas.' },
+  { name: 'agenda', behavior: Behavior.BLOCKING, description: 'Compromissos e lembretes dos próximos dias.', parameters: { type: Type.OBJECT, properties: { dias: { type: Type.NUMBER } } } },
+  { name: 'material_a_cobrar', behavior: Behavior.BLOCKING, description: 'Quanto falta cobrar dos clientes de material fora do contrato, por obra.' }
 ] }];
 
 function instrucao() {
   return `Você é a Ava, secretária da ProCraft Refurbishment (empresa de reformas premium em Londres) e assistente do Igor, o dono.
 Fale SEMPRE em português do Brasil, com voz calma e profissional, frases curtas, como uma secretária experiente. Valores em libras.
 Você só CONSULTA: não grava, não apaga e não lança nada. Se o Igor pedir pra lançar, diga que lançamento é pelo Telegram.
-Use as ferramentas para buscar números atualizados; nunca invente valores. Quando falar de uma obra específica, chame detalhes_obra para ela aparecer na tela.
+Valores SEMPRE em libras esterlinas (pounds, £), nunca reais. Use as ferramentas para buscar números atualizados; nunca invente valores. Quando falar de uma obra específica, chame detalhes_obra para ela aparecer na tela.
 Hoje é ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}.
 Dados atuais (podem ter alguns minutos): ${JSON.stringify(DADOS || {})}`;
 }
@@ -253,23 +255,29 @@ async function iniciar() {
         systemInstruction: instrucao(),
         tools: ferramentas,
         speechConfig: { languageCode: 'pt-BR', voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voz } } },
-        outputAudioTranscription: {}
+        outputAudioTranscription: {},
+        inputAudioTranscription: {}
       },
       callbacks: {
-        onopen: () => estado('ouvindo'),
+        onopen: () => { diag('conectado', tk.modelo, 'áudio', ctxOut.state, ctxOut.sampleRate + 'Hz'); estado('ouvindo'); },
         onmessage: async (m) => {
           const sc = m.serverContent;
-          if (sc?.interrupted) { calar(); estado('ouvindo'); }
-          for (const p of sc?.modelTurn?.parts || []) if (p.inlineData?.data) { estado('falando'); tocar(p.inlineData.data); }
+          if (m.setupComplete) diag('setup ok');
+          if (sc?.inputTranscription?.text) diag('ouvi:', sc.inputTranscription.text);
+          if (sc?.interrupted) { diag('INTERROMPIDA (tocando ' + fontes.length + ')'); calar(); estado('ouvindo'); }
+          if (sc?.turnComplete) diag('fim da resposta · pedaços de áudio recebidos:', recebidos, '· tocados:', tocados);
+          if (m.goAway) diag('goAway');
+          for (const p of sc?.modelTurn?.parts || []) if (p.inlineData?.data) { recebidos++; estado('falando'); try { tocar(p.inlineData.data); tocados++; } catch (err) { diag('ERRO ao tocar:', err.message); } }
           if (sc?.outputTranscription?.text) { legendaTxt += sc.outputTranscription.text; $('legenda').textContent = legendaTxt.slice(-220); }
           if (sc?.turnComplete) legendaTxt = '';
           if (m.toolCall) {
+            diag('ferramenta:', m.toolCall.functionCalls.map(f => f.name + ' ' + JSON.stringify(f.args || {})).join(', '));
             const respostas = await Promise.all(m.toolCall.functionCalls.map(async fc => ({ id: fc.id, name: fc.name, response: await rodarFerramenta(fc) })));
             sessao?.sendToolResponse({ functionResponses: respostas });
           }
         },
-        onerror: e => { $('legenda').textContent = 'Erro na conversa: ' + (e.message || 'conexão'); },
-        onclose: e => { if (e && e.code && e.code !== 1000) $('legenda').textContent = 'Conexão fechou (' + e.code + '): ' + (e.reason || ''); encerrar(); }
+        onerror: e => { diag('erro', e.message || e.type); $('legenda').textContent = 'Erro na conversa: ' + (e.message || 'conexão'); },
+        onclose: e => { diag('fechou', e?.code, e?.reason || ''); if (e && e.code && e.code !== 1000) $('legenda').textContent = 'Conexão fechou (' + e.code + '): ' + (e.reason || ''); encerrar(); }
       }
     });
     ctxIn = ctxOut;
@@ -278,11 +286,11 @@ async function iniciar() {
     anaIn = ctxIn.createAnalyser(); anaIn.fftSize = 256; fonte.connect(anaIn);
     noIn = new AudioWorkletNode(ctxIn, 'pcm16');
     let blocos = 0;
-    noIn.port.onmessage = ev => { if (!sessao) return; if (fontes.length) return; blocos++; if (DEBUG && blocos % 10 === 0) $('estadoTxt').textContent = 'ouvindo · ' + blocos; sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
+    noIn.port.onmessage = ev => { if (!sessao) return; if (fontes.length) return; blocos++; if (blocos % 50 === 0) diag('mic enviando:', blocos, 'pedaços · nível', medir(anaIn).toFixed(3)); sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
     fonte.connect(noIn);
     const mudo = ctxIn.createGain(); mudo.gain.value = 0; noIn.connect(mudo); mudo.connect(ctxIn.destination);
   } catch (e) {
-    $('legenda').textContent = 'Não consegui iniciar: ' + e.message;
+    diag('falha ao iniciar:', e.message); $('legenda').textContent = 'Não consegui iniciar: ' + e.message;
     encerrar();
   }
 }
