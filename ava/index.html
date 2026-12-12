@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Ava · ProCraft Office</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap">
+<style>
+:root{--bg:#09090b;--card:#111113;--line:#26262a;--txt:#e7e7ea;--sub:#8a8a90;--dim:#5c5c63;--mint:#5fd3a0;--amber:#f0a24b}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+.top{position:fixed;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:center;padding:22px 32px;z-index:3}
+.marca{color:var(--mint);font-weight:500;font-size:17px;letter-spacing:.01em}
+.estado{color:var(--sub);font-size:14px;display:flex;gap:10px;align-items:center}
+.ponto{width:8px;height:8px;border-radius:50%;background:var(--dim);transition:background .3s}
+.estado[data-s=ouvindo] .ponto{background:var(--mint)}
+.estado[data-s=falando] .ponto{background:var(--amber)}
+#esfera{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.lado{position:fixed;top:50%;transform:translateY(-50%);width:min(300px,24vw);display:flex;flex-direction:column;gap:14px;z-index:2}
+.esq{left:32px}.dir{right:32px}
+.card{background:rgba(17,17,19,.86);border:1px solid var(--line);border-radius:14px;padding:16px 18px;transition:border-color .4s}
+.card.foco{border-color:#3b3b42}
+.rot{color:var(--sub);font-size:13px}
+.val{font-size:28px;font-weight:500;margin-top:4px}
+.sub{color:var(--dim);font-size:12px;margin-top:4px}
+.barra{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--mint);border-radius:3px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.lista{list-style:none;padding:0;margin-top:8px;font-size:15px;line-height:1.75;color:#cfcfd4}
+.lista li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lista .v{color:var(--dim)}
+.legenda{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);width:min(760px,90vw);text-align:center;font-size:19px;line-height:1.5;color:#dcdce0;min-height:58px;z-index:2}
+.base{position:fixed;left:0;right:0;bottom:26px;display:flex;justify-content:center;z-index:3}
+.btn{font:inherit;font-size:15px;color:var(--txt);background:#141416;border:1px solid #34343a;border-radius:999px;padding:12px 26px;cursor:pointer;transition:transform .12s,border-color .2s}
+.btn:hover{border-color:#4a4a52}.btn:active{transform:scale(.97)}
+.btn.ativo{border-color:var(--mint);color:var(--mint)}
+.dica{color:var(--dim);font-size:12px;margin-left:14px;align-self:center}
+#pinTela{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9}
+#pinTela form{display:flex;flex-direction:column;gap:14px;width:260px;text-align:center}
+#pinTela input{font:inherit;font-size:22px;letter-spacing:.3em;text-align:center;background:#141416;color:var(--txt);border:1px solid #34343a;border-radius:12px;padding:12px}
+#pinErro{color:#e07b6a;font-size:13px;min-height:18px}
+@media (max-width:900px){.lado{display:none}}
+</style>
+</head>
+<body>
+<div id="pinTela"><form id="pinForm">
+  <div class="marca">Ava · ProCraft Office</div>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN">
+  <button class="btn" type="submit">Entrar</button>
+  <div id="pinErro"></div>
+</form></div>
+
+<canvas id="esfera"></canvas>
+<div class="top"><span class="marca">Ava · ProCraft Office</span><span class="estado" id="estado" data-s="parada"><span class="ponto"></span><span id="estadoTxt">pronta</span></span></div>
+
+<aside class="lado esq">
+  <div class="card foco"><div class="rot">Obra em foco</div><div class="val" id="obraNome" style="font-size:20px">—</div><div class="sub" id="obraCliente"></div></div>
+  <div class="card"><div class="rot">Recebido</div><div class="val" id="vReceb" style="color:var(--mint)">—</div><div class="sub" id="vRecebPct"></div></div>
+  <div class="card"><div class="rot">Gasto</div><div class="val" id="vGasto" style="color:var(--amber)">—</div><div class="sub" id="vGastoSub"></div></div>
+  <div class="card"><div class="rot">Saldo da obra</div><div class="val" id="vSaldo">—</div><div class="barra"><i id="bGasto" style="width:0"></i></div><div class="sub" id="vContrato"></div></div>
+</aside>
+
+<aside class="lado dir">
+  <div class="card"><div class="rot">Material a cobrar</div><div class="val" id="vCobrar" style="color:var(--amber)">—</div><div class="sub">todas as obras</div></div>
+  <div class="card"><div class="rot">Compras pendentes</div><ul class="lista" id="lCompras"></ul></div>
+  <div class="card"><div class="rot">Agenda · 7 dias</div><ul class="lista" id="lAgenda"></ul></div>
+</aside>
+
+<div class="legenda" id="legenda"></div>
+<div class="base"><button class="btn" id="falar">Falar com a Ava</button><span class="dica">ou aperte espaço</span></div>
+
+<script type="module">
+import { GoogleGenAI, Modality, Type } from 'https://esm.sh/@google/genai@1';
+
+// URL do Apps Script "Ava Voz" (publicado como app da Web)
+const API = 'https://script.google.com/macros/s/AKfycbzoi5u3bbCoaxVsVuF1_VQ3tyqkj38zHIbq1rAIcOqV5ldB2J84ipmA9z7Fwv0aT0wZ/exec';
+
+const $ = id => document.getElementById(id);
+const gbp = n => '£ ' + Number(n || 0).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+let PIN = '';
+try { PIN = sessionStorage.getItem('avaPin') || ''; } catch (e) {}
+let DADOS = null, focoNome = null;
+
+async function api(acao, extra = {}) {
+  const q = new URLSearchParams({ acao, pin: PIN, ...extra });
+  const r = await fetch(API + '?' + q.toString());
+  const d = await r.json();
+  if (d.erro) throw new Error(d.erro);
+  return d;
+}
+
+// ---------- PIN ----------
+async function entrar(pin) {
+  PIN = pin;
+  try {
+    await api('entrar');
+    try { sessionStorage.setItem('avaPin', pin); } catch (e) {}
+    $('pinTela').remove();
+    carregar();
+  } catch (e) { $('pinErro').textContent = e.message; PIN = ''; }
+}
+$('pinForm').onsubmit = ev => { ev.preventDefault(); entrar($('pin').value.trim()); };
+if (PIN) entrar(PIN); else $('pin').focus();
+
+// ---------- Painéis ----------
+function li(ul, itens, vazio) {
+  ul.replaceChildren();
+  if (!itens.length) { const l = document.createElement('li'); l.className = 'v'; l.textContent = vazio; ul.append(l); return; }
+  itens.slice(0, 6).forEach(([a, b]) => {
+    const l = document.createElement('li'); l.textContent = a;
+    if (b) { const s = document.createElement('span'); s.className = 'v'; s.textContent = ' · ' + b; l.append(s); }
+    ul.append(l);
+  });
+}
+function mostrarObra(o) {
+  if (!o) return;
+  focoNome = o.obra;
+  $('obraNome').textContent = o.obra;
+  $('obraCliente').textContent = o.cliente || '';
+  $('vReceb').textContent = gbp(o.recebido);
+  $('vRecebPct').textContent = o.contrato ? o.pctRecebido + '% do contrato' : '';
+  $('vGasto').textContent = gbp(o.gasto);
+  $('vGastoSub').textContent = 'mão de obra ' + gbp(o.maoDeObra) + ' · materiais ' + gbp(o.materiais);
+  $('vSaldo').textContent = gbp(o.saldo);
+  $('vSaldo').style.color = o.saldo < 0 ? '#e07b6a' : 'var(--txt)';
+  $('bGasto').style.width = Math.min(100, o.pctGasto) + '%';
+  $('vContrato').textContent = o.contrato ? o.pctGasto + '% do contrato de ' + gbp(o.contrato) + ' já gasto' : 'sem contrato cadastrado';
+}
+function pintar() {
+  if (!DADOS) return;
+  const ob = DADOS.obras || [];
+  mostrarObra(ob.find(o => o.obra === focoNome) || [...ob].sort((a, b) => b.contrato - a.contrato)[0]);
+  $('vCobrar').textContent = gbp(ob.reduce((s, o) => s + (o.aCobrar || 0), 0));
+  li($('lCompras'), (DADOS.compras || []).map(c => [c.item + (c.qtd ? ' x' + c.qtd : ''), c.para]), 'nada pendente');
+  li($('lAgenda'), (DADOS.agenda || []).map(a => [a.desc, a.quando]), 'nada marcado');
+}
+async function carregar() {
+  try { DADOS = await api('resumo'); pintar(); } catch (e) { $('legenda').textContent = 'Não consegui ler as planilhas: ' + e.message; }
+}
+setInterval(() => { if (PIN && !sessao) carregar(); }, 5 * 60 * 1000);
+
+// ---------- Esfera de partículas ----------
+const cv = $('esfera'), cx = cv.getContext('2d');
+let W, H, DPR;
+function tam() { DPR = Math.min(2, devicePixelRatio || 1); W = cv.width = innerWidth * DPR; H = cv.height = innerHeight * DPR; }
+addEventListener('resize', tam); tam();
+const N = 12000, P = new Float32Array(N * 6);
+for (let i = 0; i < N; i++) {
+  const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), t = i * 2.399963;
+  P.set([Math.cos(t) * r, y, Math.sin(t) * r, Math.pow(Math.random(), 3) * .2, Math.random(), Math.random() < .004 ? 1 : 0], i * 6);
+}
+const ST = [[0, [90, 140, 255]], [.35, [150, 90, 255]], [.6, [235, 80, 140]], [.85, [255, 120, 70]], [1, [255, 165, 95]]];
+const COR = [];
+for (let k = 0; k <= 100; k++) { const m = k / 100; let c = ST[4][1];
+  for (let i = 1; i < ST.length; i++) if (m <= ST[i][0]) { const a = ST[i - 1], b = ST[i], f = (m - a[0]) / (b[0] - a[0]); c = a[1].map((v, q) => Math.round(v + (b[1][q] - v) * f)); break; }
+  COR.push(c.join(',')); }
+let nivel = 0, alvoNivel = 0;
+function quadro(ms) {
+  const t = ms / 1000;
+  nivel += (alvoNivel - nivel) * .18;
+  cx.globalCompositeOperation = 'source-over';
+  cx.fillStyle = '#050506'; cx.fillRect(0, 0, W, H);
+  cx.globalCompositeOperation = 'lighter';
+  const R = Math.min(W, H) * .27, CX = W / 2, CY = H * .47;
+  const a = t * .16, ca = Math.cos(a), sa = Math.sin(a), sz = DPR;
+  for (let i = 0; i < N; i++) {
+    const o = i * 6, x0 = P[o], py = P[o + 1], z0 = P[o + 2];
+    const px = x0 * ca - z0 * sa, pz = x0 * sa + z0 * ca;
+    const rim = Math.pow(1 - Math.abs(pz), 2.2);
+    const n = Math.sin(px * 5 + t * 1.1) * Math.sin(py * 6 - t * .9) + Math.sin(pz * 7 + t * .6 + py * 3) * .6;
+    const sp = (P[o + 3] + Math.max(0, n) * .06) * (1 + nivel * (2.2 + Math.sin(t * 11 + py * 8)));
+    const k = 1 + sp * rim + nivel * .03;
+    const sx = CX + px * R * k, sy = CY + py * R * k;
+    if (P[o + 5]) { cx.fillStyle = 'rgba(255,255,255,.9)'; cx.fillRect(sx, sy, 2.4 * sz, 2.4 * sz); continue; }
+    const m = Math.min(1, Math.max(0, (py + 1) / 2 + (P[o + 4] - .5) * .15));
+    const al = pz < 0 ? .05 + .55 * rim : .03 + .35 * rim;
+    cx.fillStyle = 'rgba(' + COR[(m * 100) | 0] + ',' + al.toFixed(3) + ')';
+    const s = (1 + rim * 1.3) * sz; cx.fillRect(sx, sy, s, s);
+  }
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+// ---------- Áudio ----------
+let ctxIn, ctxOut, mic, noIn, anaIn, anaOut, ganho, proxHora = 0, fontes = [];
+const buf = new Uint8Array(256);
+function medir(an) { if (!an) return 0; an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) { const d = (v - 128) / 128; s += d * d; } return Math.sqrt(s / buf.length); }
+setInterval(() => {
+  const o = medir(anaOut), i = medir(anaIn);
+  alvoNivel = Math.min(1, o * 5 + (o < .01 ? i * 2.5 : 0));
+}, 30);
+
+const WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c){const b=new Int16Array(c.length);for(let k=0;k<c.length;k++){const s=Math.max(-1,Math.min(1,c[k]));b[k]=s<0?s*0x8000:s*0x7fff}this.port.postMessage(b.buffer,[b.buffer])}return true}}registerProcessor('pcm16',P)`;
+function b64(ab) { let s = ''; const u = new Uint8Array(ab); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function tocar(b64data) {
+  const bin = atob(b64data), n = bin.length / 2, f = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 32768) v -= 65536; f[i] = v / 32768; }
+  const ab = ctxOut.createBuffer(1, n, 24000); ab.copyToChannel(f, 0);
+  const src = ctxOut.createBufferSource(); src.buffer = ab; src.connect(ganho);
+  proxHora = Math.max(proxHora, ctxOut.currentTime + .03); src.start(proxHora); proxHora += ab.duration;
+  fontes.push(src); src.onended = () => { fontes = fontes.filter(x => x !== src); if (!fontes.length && sessao) estado('ouvindo'); };
+}
+function calar() { fontes.forEach(s => { try { s.stop(); } catch (e) {} }); fontes = []; proxHora = 0; }
+
+// ---------- Gemini Live ----------
+let sessao = null, legendaTxt = '';
+function estado(s) { $('estado').dataset.s = s; $('estadoTxt').textContent = { parada: 'pronta', conectando: 'conectando…', ouvindo: 'ouvindo', falando: 'falando' }[s] || s; }
+
+const ferramentas = [{ functionDeclarations: [
+  { name: 'resumo_obras', description: 'Números atualizados de todas as obras: contrato, recebido, gasto, mão de obra, materiais, saldo, material a cobrar.' },
+  { name: 'detalhes_obra', description: 'Detalhes de uma obra (últimos gastos e recebimentos) e põe a obra em foco na tela.', parameters: { type: Type.OBJECT, properties: { obra: { type: Type.STRING, description: 'Nome ou parte do nome da obra' } }, required: ['obra'] } },
+  { name: 'compras_pendentes', description: 'Lista de compras ainda não compradas.' },
+  { name: 'agenda', description: 'Compromissos e lembretes dos próximos dias.', parameters: { type: Type.OBJECT, properties: { dias: { type: Type.NUMBER } } } },
+  { name: 'material_a_cobrar', description: 'Quanto falta cobrar dos clientes de material fora do contrato, por obra.' }
+] }];
+
+function instrucao() {
+  return `Você é a Ava, secretária da ProCraft Refurbishment (empresa de reformas premium em Londres) e assistente do Igor, o dono.
+Fale SEMPRE em português do Brasil, com voz calma e profissional, frases curtas, como uma secretária experiente. Valores em libras.
+Você só CONSULTA: não grava, não apaga e não lança nada. Se o Igor pedir pra lançar, diga que lançamento é pelo Telegram.
+Use as ferramentas para buscar números atualizados; nunca invente valores. Quando falar de uma obra específica, chame detalhes_obra para ela aparecer na tela.
+Hoje é ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}.
+Dados atuais (podem ter alguns minutos): ${JSON.stringify(DADOS || {})}`;
+}
+
+async function rodarFerramenta(fc) {
+  try {
+    const r = await api('ferramenta', { nome: fc.name, args: JSON.stringify(fc.args || {}) });
+    if (fc.name === 'detalhes_obra' && r.obra) mostrarObra(r);
+    if (fc.name === 'compras_pendentes' && DADOS) { DADOS.compras = r.compras; pintar(); }
+    if (fc.name === 'agenda' && DADOS) { DADOS.agenda = r.agenda; pintar(); }
+    return r;
+  } catch (e) { return { erro: e.message }; }
+}
+
+async function iniciar() {
+  if (sessao) return;
+  estado('conectando'); $('falar').classList.add('ativo'); $('falar').textContent = 'Encerrar conversa';
+  try {
+    ctxOut = ctxOut || new AudioContext({ sampleRate: 24000 });
+    if (!ganho) { ganho = ctxOut.createGain(); anaOut = ctxOut.createAnalyser(); anaOut.fftSize = 256; ganho.connect(anaOut); anaOut.connect(ctxOut.destination); }
+    await ctxOut.resume();
+    const [tk, stream] = await Promise.all([api('token'), navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })]);
+    mic = stream;
+    const ai = new GoogleGenAI({ apiKey: tk.token, httpOptions: { apiVersion: 'v1beta' } });
+    sessao = await ai.live.connect({
+      model: tk.modelo,
+      config: {
+        responseModalities: [Modality.AUDIO],
+        systemInstruction: instrucao(),
+        tools: ferramentas,
+        speechConfig: { languageCode: 'pt-BR', voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voz } } },
+        outputAudioTranscription: {}
+      },
+      callbacks: {
+        onopen: () => estado('ouvindo'),
+        onmessage: async (m) => {
+          const sc = m.serverContent;
+          if (sc?.interrupted) { calar(); estado('ouvindo'); }
+          for (const p of sc?.modelTurn?.parts || []) if (p.inlineData?.data) { estado('falando'); tocar(p.inlineData.data); }
+          if (sc?.outputTranscription?.text) { legendaTxt += sc.outputTranscription.text; $('legenda').textContent = legendaTxt.slice(-220); }
+          if (sc?.turnComplete) legendaTxt = '';
+          if (m.toolCall) {
+            const respostas = await Promise.all(m.toolCall.functionCalls.map(async fc => ({ id: fc.id, name: fc.name, response: await rodarFerramenta(fc) })));
+            sessao?.sendToolResponse({ functionResponses: respostas });
+          }
+        },
+        onerror: e => { $('legenda').textContent = 'Erro na conversa: ' + (e.message || 'conexão'); },
+        onclose: () => encerrar()
+      }
+    });
+    ctxIn = new AudioContext({ sampleRate: 16000 });
+    await ctxIn.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
+    const fonte = ctxIn.createMediaStreamSource(mic);
+    anaIn = ctxIn.createAnalyser(); anaIn.fftSize = 256; fonte.connect(anaIn);
+    noIn = new AudioWorkletNode(ctxIn, 'pcm16');
+    noIn.port.onmessage = ev => sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } });
+    fonte.connect(noIn);
+  } catch (e) {
+    $('legenda').textContent = 'Não consegui iniciar: ' + e.message;
+    encerrar();
+  }
+}
+function encerrar() {
+  const s = sessao; sessao = null;
+  try { s?.close(); } catch (e) {}
+  calar();
+  try { noIn?.disconnect(); } catch (e) {}
+  mic?.getTracks().forEach(t => t.stop()); mic = null;
+  try { ctxIn?.close(); } catch (e) {} ctxIn = null; anaIn = null;
+  estado('parada'); $('falar').classList.remove('ativo'); $('falar').textContent = 'Falar com a Ava';
+  carregar();
+}
+$('falar').onclick = () => sessao ? encerrar() : iniciar();
+addEventListener('keydown', ev => {
+  if (ev.code === 'Space' && !document.getElementById('pinTela') && ev.target.tagName !== 'INPUT') { ev.preventDefault(); sessao ? encerrar() : iniciar(); }
+});
+</script>
+</body>
+</html>
