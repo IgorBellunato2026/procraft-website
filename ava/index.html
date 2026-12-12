@@ -184,7 +184,7 @@ function quadro(ms) {
 requestAnimationFrame(quadro);
 
 // ---------- Áudio ----------
-let ctxIn, ctxOut, mic, noIn, anaIn, anaOut, ganho, proxHora = 0, fontes = [];
+let fonte, ctxIn, ctxOut, mic, noIn, anaIn, anaOut, ganho, proxHora = 0, fontes = [];
 const buf = new Uint8Array(256);
 function medir(an) { if (!an) return 0; an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) { const d = (v - 128) / 128; s += d * d; } return Math.sqrt(s / buf.length); }
 setInterval(() => {
@@ -274,11 +274,11 @@ async function iniciar() {
     });
     ctxIn = ctxOut;
     if (!window._wkOk) { await ctxIn.audioWorklet.addModule('/ava/pcm-worklet.js'); window._wkOk = true; }
-    const fonte = ctxIn.createMediaStreamSource(mic);
+    fonte = ctxIn.createMediaStreamSource(mic);
     anaIn = ctxIn.createAnalyser(); anaIn.fftSize = 256; fonte.connect(anaIn);
     noIn = new AudioWorkletNode(ctxIn, 'pcm16');
     let blocos = 0;
-    noIn.port.onmessage = ev => { blocos++; if (DEBUG && blocos % 10 === 0) $('estadoTxt').textContent = 'ouvindo · ' + blocos; sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
+    noIn.port.onmessage = ev => { if (!sessao) return; if (proxHora > ctxOut.currentTime - 0.3) return; blocos++; if (DEBUG && blocos % 10 === 0) $('estadoTxt').textContent = 'ouvindo · ' + blocos; sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
     fonte.connect(noIn);
     const mudo = ctxIn.createGain(); mudo.gain.value = 0; noIn.connect(mudo); mudo.connect(ctxIn.destination);
   } catch (e) {
@@ -290,7 +290,7 @@ function encerrar() {
   const s = sessao; sessao = null;
   try { s?.close(); } catch (e) {}
   calar();
-  try { noIn?.disconnect(); } catch (e) {}
+  try { if (noIn) noIn.port.onmessage = null; noIn?.disconnect(); fonte?.disconnect(); } catch (e) {} noIn = null; fonte = null;
   mic?.getTracks().forEach(t => t.stop()); mic = null;
   ctxIn = null; anaIn = null;
   estado('parada'); $('falar').classList.remove('ativo'); $('falar').textContent = 'Falar com a Ava';
