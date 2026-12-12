@@ -81,6 +81,7 @@ const gbp = n => '£ ' + Number(n || 0).toLocaleString('en-GB', { minimumFractio
 let PIN = '';
 try { PIN = sessionStorage.getItem('avaPin') || ''; } catch (e) {}
 let DADOS = null, focoNome = null;
+const DEBUG = location.search.includes('debug');
 
 async function api(acao, extra = {}) {
   const q = new URLSearchParams({ acao, pin: PIN, ...extra });
@@ -266,7 +267,7 @@ async function iniciar() {
           }
         },
         onerror: e => { $('legenda').textContent = 'Erro na conversa: ' + (e.message || 'conexão'); },
-        onclose: () => encerrar()
+        onclose: e => { if (e && e.code && e.code !== 1000) $('legenda').textContent = 'Conexão fechou (' + e.code + '): ' + (e.reason || ''); encerrar(); }
       }
     });
     ctxIn = new AudioContext(); await ctxIn.resume();
@@ -274,8 +275,10 @@ async function iniciar() {
     const fonte = ctxIn.createMediaStreamSource(mic);
     anaIn = ctxIn.createAnalyser(); anaIn.fftSize = 256; fonte.connect(anaIn);
     noIn = new AudioWorkletNode(ctxIn, 'pcm16');
-    noIn.port.onmessage = ev => sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } });
+    let blocos = 0;
+    noIn.port.onmessage = ev => { blocos++; if (DEBUG && blocos % 10 === 0) $('estadoTxt').textContent = 'ouvindo · ' + blocos; sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
     fonte.connect(noIn);
+    const mudo = ctxIn.createGain(); mudo.gain.value = 0; noIn.connect(mudo); mudo.connect(ctxIn.destination);
   } catch (e) {
     $('legenda').textContent = 'Não consegui iniciar: ' + e.message;
     encerrar();
