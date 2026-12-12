@@ -278,7 +278,7 @@ async function iniciar() {
     anaIn = ctxIn.createAnalyser(); anaIn.fftSize = 256; fonte.connect(anaIn);
     noIn = new AudioWorkletNode(ctxIn, 'pcm16');
     let blocos = 0;
-    noIn.port.onmessage = ev => { if (!sessao) return; if (proxHora > ctxOut.currentTime - 0.3) return; blocos++; if (DEBUG && blocos % 10 === 0) $('estadoTxt').textContent = 'ouvindo · ' + blocos; sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
+    noIn.port.onmessage = ev => { if (!sessao) return; if (fontes.length) return; blocos++; if (DEBUG && blocos % 10 === 0) $('estadoTxt').textContent = 'ouvindo · ' + blocos; sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
     fonte.connect(noIn);
     const mudo = ctxIn.createGain(); mudo.gain.value = 0; noIn.connect(mudo); mudo.connect(ctxIn.destination);
   } catch (e) {
