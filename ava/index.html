@@ -186,7 +186,7 @@ function quadro(ms) {
 requestAnimationFrame(quadro);
 
 // ---------- Áudio ----------
-let fonte, ctxIn, ctxOut, mic, noIn, anaIn, anaOut, ganho, proxHora = 0, fontes = [];
+let fonte, ctxIn, ctxOut, mic, noIn, anaIn, anaOut, player, tocando = false;
 const buf = new Uint8Array(256);
 function medir(an) { if (!an) return 0; an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) { const d = (v - 128) / 128; s += d * d; } return Math.sqrt(s / buf.length); }
 setInterval(() => {
@@ -196,15 +196,12 @@ setInterval(() => {
 
 function b64(ab) { let s = ''; const u = new Uint8Array(ab); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function tocar(b64data) {
-  const bin = atob(b64data), n = bin.length / 2, f = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 32768) v -= 65536; f[i] = v / 32768; }
-  const ab = ctxOut.createBuffer(1, n, 24000); ab.copyToChannel(f, 0);
-  const src = ctxOut.createBufferSource(); src.buffer = ab; src.connect(ganho);
+  const bin = atob(b64data), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   if (ctxOut.state !== 'running') ctxOut.resume();
-  proxHora = Math.max(proxHora, ctxOut.currentTime + .03); src.start(proxHora); proxHora += ab.duration;
-  fontes.push(src); src.onended = () => { fontes = fontes.filter(x => x !== src); if (!fontes.length && sessao) estado('ouvindo'); };
+  player.port.postMessage(u.buffer, [u.buffer]);
 }
-function calar() { fontes.forEach(s => { try { s.stop(); } catch (e) {} }); fontes = []; proxHora = 0; }
+function calar() { player?.port.postMessage('flush'); }
 
 // ---------- Gemini Live ----------
 let sessao = null, legendaTxt = '', recebidos = 0, tocados = 0;
@@ -241,8 +238,14 @@ async function iniciar() {
   if (sessao) return;
   estado('conectando'); $('falar').classList.add('ativo'); $('falar').textContent = 'Encerrar conversa';
   try {
-    ctxOut = ctxOut || new AudioContext();
-    if (!ganho) { ganho = ctxOut.createGain(); anaOut = ctxOut.createAnalyser(); anaOut.fftSize = 256; ganho.connect(anaOut); anaOut.connect(ctxOut.destination); }
+    if (!ctxOut) {
+      ctxOut = new AudioContext({ sampleRate: 24000 });
+      await ctxOut.audioWorklet.addModule('/ava/pcm-player.js');
+      player = new AudioWorkletNode(ctxOut, 'pcm-player');
+      anaOut = ctxOut.createAnalyser(); anaOut.fftSize = 256;
+      player.connect(anaOut); anaOut.connect(ctxOut.destination);
+      player.port.onmessage = ev => { tocando = ev.data === 'tocando'; if (!tocando && sessao) estado('ouvindo'); };
+    }
     await ctxOut.resume();
     if (DEBUG) $('legenda').textContent = 'áudio: ' + ctxOut.state + ' ' + ctxOut.sampleRate + ' Hz';
     const [tk, stream] = await Promise.all([api('token'), navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })]);
@@ -264,7 +267,7 @@ async function iniciar() {
           const sc = m.serverContent;
           if (m.setupComplete) diag('setup ok');
           if (sc?.inputTranscription?.text) diag('ouvi:', sc.inputTranscription.text);
-          if (sc?.interrupted) { diag('INTERROMPIDA (tocando ' + fontes.length + ')'); calar(); estado('ouvindo'); }
+          if (sc?.interrupted) { diag('INTERROMPIDA'); calar(); estado('ouvindo'); }
           if (sc?.turnComplete) diag('fim da resposta · pedaços de áudio recebidos:', recebidos, '· tocados:', tocados);
           if (m.goAway) diag('goAway');
           for (const p of sc?.modelTurn?.parts || []) if (p.inlineData?.data) { recebidos++; estado('falando'); try { tocar(p.inlineData.data); tocados++; } catch (err) { diag('ERRO ao tocar:', err.message); } }
@@ -280,13 +283,13 @@ async function iniciar() {
         onclose: e => { diag('fechou', e?.code, e?.reason || ''); if (e && e.code && e.code !== 1000) $('legenda').textContent = 'Conexão fechou (' + e.code + '): ' + (e.reason || ''); encerrar(); }
       }
     });
-    ctxIn = ctxOut;
+    ctxIn = ctxIn || new AudioContext(); await ctxIn.resume();
     if (!window._wkOk) { await ctxIn.audioWorklet.addModule('/ava/pcm-worklet.js'); window._wkOk = true; }
     fonte = ctxIn.createMediaStreamSource(mic);
     anaIn = ctxIn.createAnalyser(); anaIn.fftSize = 256; fonte.connect(anaIn);
     noIn = new AudioWorkletNode(ctxIn, 'pcm16');
     let blocos = 0;
-    noIn.port.onmessage = ev => { if (!sessao) return; if (fontes.length) return; blocos++; if (blocos % 50 === 0) diag('mic enviando:', blocos, 'pedaços · nível', medir(anaIn).toFixed(3)); sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
+    noIn.port.onmessage = ev => { if (!sessao) return; if (tocando) return; blocos++; if (blocos % 50 === 0) diag('mic enviando:', blocos, 'pedaços · nível', medir(anaIn).toFixed(3)); sessao?.sendRealtimeInput({ audio: { data: b64(ev.data), mimeType: 'audio/pcm;rate=16000' } }); };
     fonte.connect(noIn);
     const mudo = ctxIn.createGain(); mudo.gain.value = 0; noIn.connect(mudo); mudo.connect(ctxIn.destination);
   } catch (e) {
@@ -300,7 +303,7 @@ function encerrar() {
   calar();
   try { if (noIn) noIn.port.onmessage = null; noIn?.disconnect(); fonte?.disconnect(); } catch (e) {} noIn = null; fonte = null;
   mic?.getTracks().forEach(t => t.stop()); mic = null;
-  ctxIn = null; anaIn = null;
+  anaIn = null;
   estado('parada'); $('falar').classList.remove('ativo'); $('falar').textContent = 'Falar com a Ava';
   carregar();
 }
