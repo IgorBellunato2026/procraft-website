@@ -198,6 +198,7 @@ function tocar(b64data) {
   for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 32768) v -= 65536; f[i] = v / 32768; }
   const ab = ctxOut.createBuffer(1, n, 24000); ab.copyToChannel(f, 0);
   const src = ctxOut.createBufferSource(); src.buffer = ab; src.connect(ganho);
+  if (ctxOut.state !== 'running') ctxOut.resume();
   proxHora = Math.max(proxHora, ctxOut.currentTime + .03); src.start(proxHora); proxHora += ab.duration;
   fontes.push(src); src.onended = () => { fontes = fontes.filter(x => x !== src); if (!fontes.length && sessao) estado('ouvindo'); };
 }
@@ -238,9 +239,10 @@ async function iniciar() {
   if (sessao) return;
   estado('conectando'); $('falar').classList.add('ativo'); $('falar').textContent = 'Encerrar conversa';
   try {
-    ctxOut = ctxOut || new AudioContext({ sampleRate: 24000 });
+    ctxOut = ctxOut || new AudioContext();
     if (!ganho) { ganho = ctxOut.createGain(); anaOut = ctxOut.createAnalyser(); anaOut.fftSize = 256; ganho.connect(anaOut); anaOut.connect(ctxOut.destination); }
     await ctxOut.resume();
+    if (DEBUG) $('legenda').textContent = 'áudio: ' + ctxOut.state + ' ' + ctxOut.sampleRate + ' Hz';
     const [tk, stream] = await Promise.all([api('token'), navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })]);
     mic = stream;
     const ai = new GoogleGenAI({ apiKey: tk.token, httpOptions: { apiVersion: 'v1beta' } });
@@ -270,8 +272,8 @@ async function iniciar() {
         onclose: e => { if (e && e.code && e.code !== 1000) $('legenda').textContent = 'Conexão fechou (' + e.code + '): ' + (e.reason || ''); encerrar(); }
       }
     });
-    ctxIn = new AudioContext(); await ctxIn.resume();
-    await ctxIn.audioWorklet.addModule('/ava/pcm-worklet.js');
+    ctxIn = ctxOut;
+    if (!window._wkOk) { await ctxIn.audioWorklet.addModule('/ava/pcm-worklet.js'); window._wkOk = true; }
     const fonte = ctxIn.createMediaStreamSource(mic);
     anaIn = ctxIn.createAnalyser(); anaIn.fftSize = 256; fonte.connect(anaIn);
     noIn = new AudioWorkletNode(ctxIn, 'pcm16');
@@ -290,7 +292,7 @@ function encerrar() {
   calar();
   try { noIn?.disconnect(); } catch (e) {}
   mic?.getTracks().forEach(t => t.stop()); mic = null;
-  try { ctxIn?.close(); } catch (e) {} ctxIn = null; anaIn = null;
+  ctxIn = null; anaIn = null;
   estado('parada'); $('falar').classList.remove('ativo'); $('falar').textContent = 'Falar com a Ava';
   carregar();
 }
