@@ -208,8 +208,8 @@ let sessao = null, legendaTxt = '', recebidos = 0, tocados = 0;
 function estado(s) { $('estado').dataset.s = s; $('estadoTxt').textContent = { parada: 'pronta', conectando: 'conectando…', ouvindo: 'ouvindo', falando: 'falando' }[s] || s; }
 
 const ferramentas = [{ functionDeclarations: [
-  { name: 'resumo_obras', behavior: Behavior.BLOCKING, description: 'Números atualizados de todas as obras: contrato, recebido, gasto, mão de obra, materiais, saldo, material a cobrar.' },
-  { name: 'detalhes_obra', behavior: Behavior.BLOCKING, description: 'Detalhes de uma obra (últimos gastos e recebimentos) e põe a obra em foco na tela.', parameters: { type: Type.OBJECT, properties: { obra: { type: Type.STRING, description: 'Nome ou parte do nome da obra' } }, required: ['obra'] } },
+  { name: 'resumo_obras', behavior: Behavior.BLOCKING, description: 'Números atualizados de todas as obras: contrato, recebido, gasto, mão de obra, materiais, saldo, material a cobrar, quanto FALTA RECEBER do cliente e a divisão ProCraft x Zion (quem pagou, quem recebeu e o acerto).' },
+  { name: 'detalhes_obra', behavior: Behavior.BLOCKING, description: 'Detalhes de uma obra (falta receber, divisão ProCraft x Zion, últimos gastos e recebimentos) e põe a obra em foco na tela.', parameters: { type: Type.OBJECT, properties: { obra: { type: Type.STRING, description: 'Nome ou parte do nome da obra' } }, required: ['obra'] } },
   { name: 'compras_pendentes', behavior: Behavior.BLOCKING, description: 'Lista de compras ainda não compradas.' },
   { name: 'agenda', behavior: Behavior.BLOCKING, description: 'Compromissos e lembretes dos próximos dias.', parameters: { type: Type.OBJECT, properties: { dias: { type: Type.NUMBER } } } },
   { name: 'material_a_cobrar', behavior: Behavior.BLOCKING, description: 'Quanto falta cobrar dos clientes de material fora do contrato, por obra.' }
@@ -219,7 +219,7 @@ function instrucao() {
   return `Você é a Ava, secretária da ProCraft Refurbishment (empresa de reformas premium em Londres) e assistente do Igor, o dono.
 Fale SEMPRE em português do Brasil, com voz calma e profissional, frases curtas, como uma secretária experiente. Valores em libras.
 Você só CONSULTA: não grava, não apaga e não lança nada. Se o Igor pedir pra lançar, diga que lançamento é pelo Telegram.
-Valores SEMPRE em libras esterlinas (pounds, £), nunca reais. Use as ferramentas para buscar números atualizados; nunca invente valores. Quando falar de uma obra específica, chame detalhes_obra para ela aparecer na tela.
+Valores SEMPRE em libras esterlinas (pounds, £), nunca reais. Use as ferramentas para buscar números atualizados; nunca invente valores nem faça contas por conta própria. "Quanto falta receber" = faltaReceberDoCliente. Divisão ProCraft x Zion: use só o campo divisao (o acerto já vem pronto); obra sem divisao é de uma empresa só, não cite a outra. Se um dado não veio da ferramenta, diga que não tem. Quando falar de uma obra específica, chame detalhes_obra para ela aparecer na tela.
 Hoje é ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}.
 Dados atuais (podem ter alguns minutos): ${JSON.stringify(DADOS || {})}`;
 }
